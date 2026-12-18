@@ -1,9 +1,9 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Rajdhani:wght@500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Montserrat:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Rajdhani:wght@500;600;700;800&display=swap');
 
 /* L'importation v4 de Tailwind */
 @import "tailwindcss";
 
-/* Ta configuration qui remplace l'ancien tailwind.config.js */
+/* Configuration globale (les cartes SVG gardent Rajdhani/Inter en dur et ne sont pas affectées) */
 @theme {
   /* Le préfixe --color- indique à Tailwind de générer bg-*, text-*, border-* */
   --color-bg-base: #060913;
@@ -18,10 +18,11 @@
   --color-msi-yellow: #FFEA00;
   --color-msi-bg: #EAEAEA;
 
-  /* Le préfixe --font- indique à Tailwind de générer font-sans, font-rajdhani */
-  --font-sans: 'Inter', sans-serif;
-  --font-rajdhani: 'Rajdhani', sans-serif;
-  --font-msi: 'Arial Black', sans-serif;
+  /* Polices propres et ultra-lisibles pour tous les menus */
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-rajdhani: 'Montserrat', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-mono: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-msi: 'Montserrat', 'Arial Black', sans-serif;
 
   /* Le préfixe --shadow- indique à Tailwind de générer shadow-cyan, shadow-msi-btn */
   --shadow-cyan: 0 0 15px rgba(0, 229, 255, 0.2);
@@ -59,6 +60,9 @@ body {
   background-color: var(--color-bg-base);
   color: var(--color-text-main);
   font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
   margin: 0;
 }

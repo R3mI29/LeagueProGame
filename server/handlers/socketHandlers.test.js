@@ -4,7 +4,6 @@ import test from 'node:test';
 import { state, resetGameState } from '../state/gameState.js';
 import { registerSocketHandlers } from './socketHandlers.js';
 import { compareCardsForPack } from '../config/constants.js';
-import { DUPLICATE_SALVAGE } from '../../src/constants/packConfig.js';
 import { CARD_POOL, getCardTeamTags, getCardTeamDisplay, registerCardInPool, unregisterCardFromPool } from '../../src/constants/cardPlayers.js';
 import { getTeamInfo } from '../../src/constants/teams.js';
 import { computeSynergy } from '../../src/constants/synergy.js';
@@ -688,13 +687,15 @@ test('lobby and save handlers: enter-lobby, set-host, overwrite-game-save, and s
   await socketP1.handlers['overwrite-game-save']('save-123.json', (res) => { failRes = res; });
   assert.equal(failRes?.ok, false);
 
-  // 6. save-and-quit archives and resets to lobby
+  // 6. save-and-quit archives, preserves connected players & host in lobby
   let quitRes = null;
   state.phase = 'cards';
   await socketP2.handlers['save-and-quit']('Ma fin de session', (res) => { quitRes = res; });
   assert.equal(quitRes?.ok, true);
   assert.equal(archivedLabel, 'Ma fin de session');
   assert.equal(state.phase, 'lobby');
+  assert.equal(state.participants.length, 2, 'Connected human players stay together in the lobby');
+  assert.equal(state.participants.find(p => p.id === 'p2')?.isHost, true, 'Host role is preserved on return to lobby');
 });
 
 

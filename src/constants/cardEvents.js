@@ -2,7 +2,6 @@
 // src/constants/cardEvents.js
 // Base de données des événements liés aux cartes spéciales.
 // ============================================================================
-import { EVENTS } from './seasonConfig.js';
 
 export const CUSTOM_CARD_EVENTS = [
   {
@@ -33,7 +32,7 @@ export const CUSTOM_CARD_EVENTS = [
   {
     id: 'uzi-never-give-up',
     uniquePerBO: true,
-    apply(match, teamA, teamB, scoreA, scoreB, state) {
+    apply(match, teamA, teamB, scoreA, scoreB) {
       const results = [];
       const CHANCE = 0.5; 
 
@@ -54,7 +53,7 @@ export const CUSTOM_CARD_EVENTS = [
   {
     id: 'showmaker-perfect-roam',
     uniquePerBO: false, 
-    apply(match, teamA, teamB, scoreA, scoreB, state) {
+    apply(match, teamA, teamB) {
       const results = [];
       const CHANCE = 0.35; 
 
@@ -92,7 +91,7 @@ export const CUSTOM_CARD_EVENTS = [
   {
     id: 'theshy-overextend',
     uniquePerBO: false,
-    apply(match, teamA, teamB, scoreA, scoreB, state) {
+    apply(match, teamA, teamB) {
       const results = [];
       const CHANCE = 0.03; 
 
@@ -129,7 +128,7 @@ export const CUSTOM_CARD_EVENTS = [
   {
     id: 'theshy-aatrox-1v4',
     uniquePerBO: true, 
-    apply(match, teamA, teamB, scoreA, scoreB, state) {
+    apply(match, teamA, teamB) {
       const results = [];
       const CHANCE = 0.10;
 
@@ -164,7 +163,7 @@ export const CUSTOM_CARD_EVENTS = [
   {
     id: 'theshy-jungle-magnet',
     uniquePerBO: false, 
-    apply(match, teamA, teamB, scoreA, scoreB, state) {
+    apply(match, teamA, teamB) {
       const results = [];
       const CHANCE = 0.20; 
 
@@ -211,7 +210,7 @@ export const CUSTOM_CARD_EVENTS = [
   {
     id: 'canyon-showmaker-2020',
     uniquePerBO: true,
-    apply(match, teamA, teamB, scoreA, scoreB, state) {
+    apply(match, teamA, teamB) {
       const CHANCE = 0.75; 
       const checkDuo = (team) => team.roster.some(p => p.id === "canyon-mvp-2020") && team.roster.some(p => p.id.toLowerCase().includes("showmaker-prime"));
       if (Math.random() > CHANCE) return null;
@@ -228,7 +227,7 @@ export const CUSTOM_CARD_EVENTS = [
   {
     id: 'canyon-2020-noob-stomp',
     uniquePerBO: false, 
-    apply(match, teamA, teamB, scoreA, scoreB, state) {
+    apply(match, teamA, teamB) {
       const getCanyonData = () => {
         const canyonA = teamA.roster.find(p => p.id === "canyon-mvp-2020");
         if (canyonA) return { canyon: canyonA, myTeam: teamA, enemyTeam: teamB, side: 'A' };
@@ -276,7 +275,7 @@ export const CUSTOM_CARD_EVENTS = [
   {
     id: 'kanavi-CARRY',
     uniquePerBO: false, 
-    apply(match, teamA, teamB, scoreA, scoreB, state) {
+    apply(match, teamA, teamB) {
       const results = [];
       const CHANCE = 0.15;
 
@@ -357,7 +356,7 @@ export const CUSTOM_CARD_EVENTS = [
   {
     id: 'ruler-flash-faker',
     uniquePerBO: true,
-    apply(match, teamA, teamB, scoreA, scoreB, state) {
+    apply(match, teamA, teamB, scoreA, scoreB) {
       const results = [];
 
       const processRulerFlashOnFaker = (myTeam, enemyTeam, mySide, enemySide) => {
@@ -411,7 +410,7 @@ export const CUSTOM_CARD_EVENTS = [
   {
     id: 'kingen-drx-reverse-sweep',
     uniquePerBO: false,
-    apply(match, teamA, teamB, scoreA, scoreB, state) {
+    apply(match, teamA, teamB) {
       const results = [];
 
       const processKingen = (myTeam, enemyTeam, mySide) => {
@@ -480,7 +479,7 @@ export const CUSTOM_CARD_EVENTS = [
   {
     id: 'scout-game5-inevitable',
     uniquePerBO: false,
-    apply(match, teamA, teamB, scoreA, scoreB, state) {
+    apply(match, teamA, teamB) {
       const results = [];
 
       const processScout = (myTeam, enemyTeam, mySide) => {
@@ -530,7 +529,7 @@ export const CUSTOM_CARD_EVENTS = [
   {
     id: 'zeus-toplane-kingdom',
     uniquePerBO: false,
-    apply(match, teamA, teamB, scoreA, scoreB, state) {
+    apply(match, teamA, teamB) {
       const results = [];
       const CHANCE = 0.18;
 
@@ -576,7 +575,7 @@ export const CUSTOM_CARD_EVENTS = [
   {
     id: 'smeb-captain-of-the-tigers',
     uniquePerBO: true,
-    apply(match, teamA, teamB, scoreA, scoreB, state) {
+    apply(match, teamA, teamB, scoreA, scoreB) {
       const results = [];
       const completedGames = match?.games ? match.games.length : (scoreA + scoreB);
       if (completedGames !== 0) return null; // Ne peut proc qu'en Game 1
@@ -666,58 +665,7 @@ export const CUSTOM_CARD_EVENTS = [
 
   // ============================================================================
   // [WANTED] TIAN - FPX WORLDS FINALS MVP 2019
-  // Effet 1 : Révélation Internationale (MSI / Worlds)
-  //   Tian buff à chaque match des Worlds ou MSI les joueurs de son équipe
-  //   qui sont Communes (+20), Rares (+15) ou Épiques (+5).
-  // ============================================================================
-  {
-    id: 'tian-international-carry',
-    uniquePerBO: false,
-    apply(match, teamA, teamB, scoreA, scoreB, state) {
-      const results = [];
-
-      const currentEvent = EVENTS[state?.eventIndex ?? 0];
-      const eventId = currentEvent?.id?.toLowerCase() || '';
-      const eventName = currentEvent?.name?.toLowerCase() || '';
-      const isMsiOrWorlds = eventId.includes('msi') || eventId.includes('worlds') ||
-                            eventName.includes('msi') || eventName.includes('world');
-
-      if (!isMsiOrWorlds) return null;
-
-      const processTian = (myTeam, mySide) => {
-        const tian = myTeam.roster.find(p => p.id === 'fpx-tian-finals-mvp' || (p.baseName === 'Tian' && p.rarity === 'WANTED'));
-        if (!tian) return;
-
-        myTeam.roster.forEach(player => {
-          if (player.id === tian.id) return;
-          let bonus = 0;
-          if (player.rarity === 'Commune') bonus = 20;
-          else if (player.rarity === 'Rare') bonus = 15;
-          else if (player.rarity === 'Épique' || player.rarity === 'Epique') bonus = 5;
-
-          if (bonus > 0) {
-            results.push({
-              side: mySide,
-              ratingDelta: bonus,
-              targetRoles: [player.role],
-              persistentBO: false,
-              label: `🔥 TIAN FPX (BUFF ${eventId.includes('msi') ? 'MSI' : 'WORLDS'}) : Tian sublime son coéquipier ${player.baseName || player.name || player.role} (${player.rarity}) (+${bonus} OVR) !`,
-              image: '/cardsImg/external/fpx_tian.jpg'
-            });
-          }
-        });
-      };
-
-      processTian(teamA, 'A');
-      processTian(teamB, 'B');
-
-      return results.length > 0 ? results : null;
-    }
-  },
-
-  // ============================================================================
-  // [WANTED] TIAN - FPX WORLDS FINALS MVP 2019
-  // Effet 2 : Tempo du BO
+  // Tempo du BO
   //   Tian fait +4 à lui-même pour les games 1 et 2 d'un BO,
   //   puis baisse de 2 en partant de sa note boostée à chaque game suivante :
   //   G1: +4 (96), G2: +4 (96), G3: +2 (94), G4: +0 (92), G5: -2 (90).
@@ -725,7 +673,7 @@ export const CUSTOM_CARD_EVENTS = [
   {
     id: 'tian-bo-tempo',
     uniquePerBO: false,
-    apply(match, teamA, teamB, scoreA, scoreB, state) {
+    apply(match, teamA, teamB, scoreA, scoreB) {
       const results = [];
       const completedGames = match?.games ? match.games.length : (scoreA + scoreB);
       const currentGame = completedGames + 1;

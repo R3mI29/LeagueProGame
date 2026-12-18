@@ -3,6 +3,10 @@ dist/
 cloudflared.exe
 
 # Sauvegardes locales du jeu (générées au runtime, ne pas committer)
+data/*.json
+data/*.json.backup
+data/*.tmp
+data/saves/
 server/data/*.json
 server/data/*.json.backup
 server/data/*.tmp

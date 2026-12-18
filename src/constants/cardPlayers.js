@@ -2816,6 +2816,20 @@ export const CARD_POOL = [
   },
 ];
 
+const CARD_POOL_INDEX = new Map(CARD_POOL.map(c => [c.id, c]));
+
+/**
+ * Recherche O(1) d'une carte par ID (avec fallback si CARD_POOL a été muté directement).
+ */
+export function getCardByIdFromPool(id) {
+  if (!id) return undefined;
+  const cached = CARD_POOL_INDEX.get(id);
+  if (cached) return cached;
+  const found = CARD_POOL.find(c => c.id === id);
+  if (found) CARD_POOL_INDEX.set(id, found);
+  return found;
+}
+
 /**
  * Enregistre ou met à jour une carte dans le CARD_POOL en mémoire vive.
  */
@@ -2827,6 +2841,7 @@ export function registerCardInPool(card) {
   } else {
     CARD_POOL.push(card);
   }
+  CARD_POOL_INDEX.set(card.id, card);
 }
 
 /**
@@ -2838,6 +2853,7 @@ export function unregisterCardFromPool(cardId) {
   if (idx !== -1) {
     CARD_POOL.splice(idx, 1);
   }
+  CARD_POOL_INDEX.delete(cardId);
 }
 
 /**

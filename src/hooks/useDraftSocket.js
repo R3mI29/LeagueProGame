@@ -1,7 +1,13 @@
 import { registerCardInPool, unregisterCardFromPool } from '../constants/cardPlayers';
 import { useEffect, useState } from 'react';
 import { socket } from '../api/socket';
-import { clearPlayerSessionToken, getPlayerSessionToken } from '../api/playerSession';
+import {
+  bindSessionTokenToSave,
+  clearPlayerSessionToken,
+  getPlayerSessionToken,
+  getPlayerSessionTokenForSave,
+  savePlayerSessionToken,
+} from '../api/playerSession';
 import { createInitialClientState } from '../constants/initialState';
 
 /**
@@ -12,16 +18,18 @@ export function useDraftSocket() {
   const [state, setState] = useState(createInitialClientState);
 
   useEffect(() => {
-    // Nettoyer l'ancien cache local et les anciens IDs temporaires
     try {
       localStorage.removeItem('custom_cards');
-    } catch (_) {}
+    } catch {}
     ['custom-career-1793322955045', 'custom-career-1793322845982', 'custom-career-1793322188369'].forEach(id => {
       unregisterCardFromPool(id);
     });
 
     const handleUpdate = (newState) => {
       setState(newState);
+      if (newState?.activeSaveId && newState?.participants?.some(p => p.id === socket.id && !p.isBot)) {
+        bindSessionTokenToSave(newState.activeSaveId);
+      }
     };
 
     const handleCardSaved = (card) => {
@@ -31,16 +39,26 @@ export function useDraftSocket() {
     const handleCardDeleted = (cardId) => {
       unregisterCardFromPool(cardId);
     };
-    const reconnectPlayer = () => {
-      const token = getPlayerSessionToken();
+
+    const reconnectPlayer = (payload) => {
+      const saveId = typeof payload === 'object' && payload !== null ? payload.saveId : null;
+      const token = saveId ? getPlayerSessionTokenForSave(saveId) : getPlayerSessionToken();
       if (!token) return;
 
       socket.timeout(5000).emit('reconnect-player', token, (error, response) => {
         if (error) return;
-        if (!response?.ok && response?.error === 'Cette ancienne session n’existe plus.') {
+        if (response?.ok) {
+          savePlayerSessionToken(token, saveId);
+        } else if (!saveId && response?.error === 'Cette ancienne session n’existe plus.') {
           clearPlayerSessionToken();
         }
       });
+    };
+
+    const handleSessionIssued = ({ playerToken, saveId } = {}) => {
+      if (playerToken) {
+        savePlayerSessionToken(playerToken, saveId || null);
+      }
     };
 
     socket.on('draft-update', handleUpdate);
@@ -48,6 +66,7 @@ export function useDraftSocket() {
     socket.on('dev-card-deleted', handleCardDeleted);
     socket.on('connect', reconnectPlayer);
     socket.on('game-loaded', reconnectPlayer);
+    socket.on('player-session-issued', handleSessionIssued);
     socket.on('game-reset', clearPlayerSessionToken);
     socket.on('player-session-cleared', clearPlayerSessionToken);
     if (socket.connected) reconnectPlayer();
@@ -58,6 +77,7 @@ export function useDraftSocket() {
       socket.off('dev-card-deleted', handleCardDeleted);
       socket.off('connect', reconnectPlayer);
       socket.off('game-loaded', reconnectPlayer);
+      socket.off('player-session-issued', handleSessionIssued);
       socket.off('game-reset', clearPlayerSessionToken);
       socket.off('player-session-cleared', clearPlayerSessionToken);
     };

@@ -180,39 +180,6 @@ test('Smeb Miracle Tigers buffs entire team by +3 when facing #1 ranked opponent
   assert.equal(resOther, null, 'Does not trigger against non-leader');
 });
 
-test('Tian international buff gives +20 to Common, +15 to Rare, +5 to Epic during Worlds/MSI', () => {
-  const tianIntl = CUSTOM_CARD_EVENTS.find(e => e.id === 'tian-international-carry');
-  assert.ok(tianIntl, 'Tian international event exists');
-
-  const teamTian = createTeam('teamTian', 'FPX', [
-    createPlayer('fpx-tian-finals-mvp', 'Tian', 'Jungle', 93, 'WANTED'),
-    createPlayer('c1', 'Toplaner', 'Top', 75, 'Commune'),
-    createPlayer('r1', 'Midlaner', 'Mid', 80, 'Rare'),
-    createPlayer('e1', 'Adc', 'ADC', 85, 'Épique'),
-    createPlayer('w1', 'Support', 'Support', 90, 'Légendaire'),
-  ]);
-  const teamEnemy = createTeam('teamEnemy', 'Enemy', []);
-
-  // First Stand (eventIndex 0, not MSI or Worlds)
-  state.eventIndex = 0;
-  const resFS = tianIntl.apply(createMatch(teamTian, teamEnemy), teamTian, teamEnemy, 0, 0, state);
-  assert.equal(resFS, null, 'Does not trigger in First Stand');
-
-  // Worlds (eventIndex 3)
-  state.eventIndex = 3;
-  const resWorlds = tianIntl.apply(createMatch(teamTian, teamEnemy), teamTian, teamEnemy, 0, 0, state);
-  assert.ok(resWorlds, 'Triggers during Worlds');
-  assert.equal(resWorlds.length, 3); // Commune, Rare, Épique
-
-  const topBuff = resWorlds.find(r => r.targetRoles.includes('Top'));
-  const midBuff = resWorlds.find(r => r.targetRoles.includes('Mid'));
-  const adcBuff = resWorlds.find(r => r.targetRoles.includes('ADC'));
-
-  assert.equal(topBuff.ratingDelta, 20, 'Common gets +20');
-  assert.equal(midBuff.ratingDelta, 15, 'Rare gets +15');
-  assert.equal(adcBuff.ratingDelta, 5, 'Epic gets +5');
-});
-
 test('Tian BO tempo applies +4, +4, +2, 0, -2 across Games 1 to 5', () => {
   const tianTempo = CUSTOM_CARD_EVENTS.find(e => e.id === 'tian-bo-tempo');
   assert.ok(tianTempo, 'Tian tempo event exists');

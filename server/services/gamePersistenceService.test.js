@@ -7,12 +7,15 @@ import test from 'node:test';
 import { resetGameState, state } from '../state/gameState.js';
 import {
   archiveGameSnapshot,
+  clearActiveGameSnapshot,
+  deleteAllGameSnapshots,
   isGameStateStable,
   listGameSnapshots,
   loadArchivedGame,
   loadGameSnapshot,
   overwriteGameSnapshot,
   persistGameSnapshot,
+  quickSaveGameSnapshot,
 } from './gamePersistenceService.js';
 import {
   createPlayerSession,
@@ -111,6 +114,21 @@ test('named archives can be listed and loaded', async () => {
     resetGameState();
     await loadArchivedGame(state, archived.saveId, { savesDirectory });
     assert.equal(state.year, 5, 'Overwritten save should reflect updated year');
+
+    // Quick-save reuses activeSaveId automatically
+    state.year = 6;
+    const quick = await quickSaveGameSnapshot(state, { savesDirectory });
+    assert.equal(quick.saveId, archived.saveId, 'quickSave reuses active save slot');
+    const savesAfterQuick = await listGameSnapshots({ savesDirectory });
+    assert.equal(savesAfterQuick.length, 1);
+    assert.equal(savesAfterQuick[0].year, 6);
+    assert.equal(savesAfterQuick[0].humanTeams[0].name, 'Archive Team');
+
+    // Delete all purges saves directory and resets activeSaveId
+    await deleteAllGameSnapshots({ gameState: state, savesDirectory });
+    assert.equal(state.activeSaveId, null);
+    assert.equal((await listGameSnapshots({ savesDirectory })).length, 0);
+    await clearActiveGameSnapshot({ filePath: activeFilePath });
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

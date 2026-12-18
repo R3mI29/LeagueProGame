@@ -242,7 +242,7 @@ export function getCardInsertionStatus(card, myCollection = {}, album = {}) {
   return { canEnter: false, inAlbum, cost: 0, currentContract: 0 };
 }
 
-export function canEnterCard(cardId, myCollection = {}, album = {}) {
+export function canEnterCard(_cardId, _myCollection = {}, _album = {}) {
   return false;
 }
 

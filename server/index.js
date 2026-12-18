@@ -5,17 +5,20 @@ import cors from 'cors';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-// On importe notre gestionnaire d'événements externe
 import { registerSocketHandlers } from './handlers/socketHandlers.js';
 import { state } from './state/gameState.js';
 import {
   archiveGameSnapshot,
+  clearActiveGameSnapshot,
   createPersistentIo,
+  deleteAllGameSnapshots,
+  deleteGameSnapshot,
   flushGameSnapshot,
   listGameSnapshots,
   loadArchivedGame,
   loadGameSnapshot,
   overwriteGameSnapshot,
+  quickSaveGameSnapshot,
 } from './services/gamePersistenceService.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -24,16 +27,15 @@ const __dirname = path.dirname(__filename);
 const app = express();
 app.use(cors());
 
-// Servir les fichiers statiques de l'application React
 app.use(express.static(path.join(__dirname, '../dist')));
 
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: "*",
-    methods: ["GET", "POST"],
-    allowedHeaders: ["Bypass-Tunnel-Reminder"]
-  }
+    origin: '*',
+    methods: ['GET', 'POST'],
+    allowedHeaders: ['Bypass-Tunnel-Reminder'],
+  },
 });
 
 const restoreResult = await loadGameSnapshot(state);
@@ -42,18 +44,20 @@ if (restoreResult.restored) {
 }
 const persistentIo = createPersistentIo(io, state);
 const gameManager = {
-  archive: label => archiveGameSnapshot(state, { label }),
-  overwrite: saveId => overwriteGameSnapshot(state, saveId),
+  archive: (label) => archiveGameSnapshot(state, { label }),
+  overwrite: (saveId, label) => overwriteGameSnapshot(state, saveId, { label }),
+  quickSave: (label) => quickSaveGameSnapshot(state, { label }),
   list: () => listGameSnapshots(),
-  load: saveId => loadArchivedGame(state, saveId),
+  load: (saveId) => loadArchivedGame(state, saveId),
+  delete: (saveId) => deleteGameSnapshot(saveId, { gameState: state }),
+  deleteAll: () => deleteAllGameSnapshots({ gameState: state }),
+  clearActive: () => clearActiveGameSnapshot(),
 };
 
-// Écoute des connexions et délégation des routes websockets
 io.on('connection', (socket) => {
   registerSocketHandlers(persistentIo, socket, { gameManager });
 });
 
-// Redirection pour le routeur React (SPA)
 app.get(/.*/, (req, res) => {
   res.sendFile(path.join(__dirname, '../dist/index.html'));
 });
@@ -68,9 +72,10 @@ const shutdown = async (signal) => {
   if (state.phase !== 'lobby') {
     try {
       await archiveGameSnapshot(state, {
-        label: `[AutoSave] Coupure serveur (${signal}) - Saison ${state.year || 1}`,
+        label: `[AutoSave] Dernière session (Saison ${state.year || 1})`,
+        isAutoSave: true,
       });
-      console.log('[AUTOSAVE] Sauvegarde automatique de coupure créée dans saves/');
+      console.log('[AUTOSAVE] Sauvegarde automatique de session mise à jour.');
     } catch (err) {
       console.error('[AUTOSAVE] Erreur lors de la sauvegarde de coupure:', err);
     }
@@ -84,10 +89,11 @@ const handleCrash = async (error, type) => {
   if (state.phase !== 'lobby') {
     try {
       await archiveGameSnapshot(state, {
-        label: `[AutoSave] Crash (${type}) - Saison ${state.year || 1}`,
+        label: `[AutoSave] Urgence (${type}) - Saison ${state.year || 1}`,
+        isAutoSave: true,
       });
       await flushGameSnapshot(state);
-      console.log('[AUTOSAVE] Sauvegarde automatique d\'urgence créée dans saves/');
+      console.log("[AUTOSAVE] Sauvegarde automatique d'urgence mise à jour.");
     } catch (err) {
       console.error('[AUTOSAVE] Erreur lors de la sauvegarde de crash:', err);
     }

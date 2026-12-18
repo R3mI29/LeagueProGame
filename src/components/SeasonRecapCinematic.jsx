@@ -2,29 +2,33 @@ import React, { useEffect, useState } from 'react';
 import { EVENTS } from '../constants/seasonConfig';
 
 export default function SeasonRecapCinematic({ state }) {
-  const [recap, setRecap] = useState(null);
-  const [showGoldenRoad, setShowGoldenRoad] = useState(false);
-  const [processedYear, setProcessedYear] = useState(null);
+  const [dismissedYear, setDismissedYear] = useState(null);
+  const [goldenRoadYear, setGoldenRoadYear] = useState(null);
+
+  const activeRecap = state?.endOfYearRecap;
+  const recap = activeRecap && activeRecap.year !== dismissedYear ? activeRecap : null;
+  const showGoldenRoad = Boolean(recap && goldenRoadYear === recap.year);
 
   useEffect(() => {
-    if (state?.endOfYearRecap && state.endOfYearRecap.year !== processedYear && !recap) {
-      setProcessedYear(state.endOfYearRecap.year);
-      setRecap(state.endOfYearRecap);
-      setShowGoldenRoad(false);
+    if (!recap) return;
+    let innerTimer = null;
+    const outerTimer = setTimeout(() => {
+      if (recap.goldenRoadSecret) {
+        setGoldenRoadYear(recap.year);
+        innerTimer = setTimeout(() => {
+          setDismissedYear(recap.year);
+          setGoldenRoadYear(null);
+        }, 8500);
+      } else {
+        setDismissedYear(recap.year);
+      }
+    }, 7000);
 
-      setTimeout(() => {
-        if (state.endOfYearRecap.goldenRoadSecret) {
-          setShowGoldenRoad(true);
-          setTimeout(() => {
-            setRecap(null);
-            setShowGoldenRoad(false);
-          }, 8500);
-        } else {
-          setRecap(null);
-        }
-      }, 7000); 
-    }
-  }, [state?.endOfYearRecap, processedYear, recap]);
+    return () => {
+      clearTimeout(outerTimer);
+      if (innerTimer) clearTimeout(innerTimer);
+    };
+  }, [recap]);
 
   if (!recap) return null;
 
@@ -105,6 +109,26 @@ export default function SeasonRecapCinematic({ state }) {
           );
         })}
       </div>
+
+      {recap.seasonChampionship && (
+        <div className="mt-10 px-8 py-5 rounded-2xl bg-gradient-to-r from-amber-500/15 via-[#141826] to-amber-500/15 border border-amber-400/50 flex items-center gap-4 shadow-[0_0_40px_rgba(251,191,36,0.2)] opacity-0 animate-[popInReveal_0.7s_5.5s_forwards]">
+          {recap.seasonChampionship.championLogo && (
+            <img
+              src={recap.seasonChampionship.championLogo}
+              alt=""
+              className="w-12 h-12 object-contain"
+            />
+          )}
+          <div>
+            <div className="text-xs font-mono font-bold uppercase tracking-widest text-amber-400">
+              👑 Champion Suprême du Classement Annuel ({recap.seasonChampionship.points} PTS)
+            </div>
+            <div className="font-rajdhani text-2xl font-black uppercase text-white">
+              {recap.seasonChampionship.championName}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

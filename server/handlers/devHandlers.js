@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, '../../');
-import { CARD_POOL } from '../../src/constants/cardPlayers.js';
+import { CARD_POOL, registerCardInPool, unregisterCardFromPool } from '../../src/constants/cardPlayers.js';
 import { state as defaultState } from '../state/gameState.js';
 import { EVENTS } from '../../src/constants/seasonConfig.js';
 import { SKINS, SKIN_BY_ID, grantSkin, revokeSkin } from '../../src/constants/teamSkins.js';
@@ -58,7 +58,7 @@ export function registerDevHandlers(io, socket, {
   socket.on('dev-add-custom-card', (card) => {
     if (card && card.id) {
       if (!CARD_POOL.find(c => c.id === card.id)) {
-        CARD_POOL.push(card);
+        registerCardInPool(card);
       }
       if (!state.customCards) state.customCards = [];
       if (!state.customCards.some(c => c.id === card.id)) {
@@ -260,12 +260,7 @@ export function registerDevHandlers(io, socket, {
       fs.writeFileSync(cardPlayersPath, fileContent, 'utf-8');
 
       // 4. Mise à jour de CARD_POOL et de state.customCards en mémoire vive
-      const existingIdx = CARD_POOL.findIndex(c => c.id === cardToSave.id);
-      if (existingIdx !== -1) {
-        CARD_POOL[existingIdx] = cardToSave;
-      } else {
-        CARD_POOL.push(cardToSave);
-      }
+      registerCardInPool(cardToSave);
 
       if (!state.createdCardsThisGame) state.createdCardsThisGame = [];
       const cgIdx = state.createdCardsThisGame.findIndex(c => c.id === cardToSave.id);
@@ -322,10 +317,7 @@ export function registerDevHandlers(io, socket, {
         fs.writeFileSync(cardPlayersPath, fileContent, 'utf-8');
       }
 
-      const poolIdx = CARD_POOL.findIndex(c => c.id === cardId);
-      if (poolIdx !== -1) {
-        CARD_POOL.splice(poolIdx, 1);
-      }
+      unregisterCardFromPool(cardId);
 
       if (state.createdCardsThisGame) {
         const cgIdx = state.createdCardsThisGame.findIndex(c => c.id === cardId);

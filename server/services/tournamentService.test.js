@@ -287,5 +287,61 @@ test('awardSeasonRewards handles human finishing 2nd at MSI with sponsor contrac
   assert.equal(state.activeContracts['human-p1'], undefined);
 });
 
+test('awardEndOfYearRankingRewards crowns Season Champion, awards packs/credits, and resets annual scores while preserving allTimeScores', async () => {
+  const { awardEndOfYearRankingRewards, startCurrentEvent } = await import('./tournamentService.js');
+  resetGameState();
+
+  const humanChamp = { id: 'human-1', name: 'Karmine Corp', tag: 'KC', logo: '/equipes/kc.webp', roster: [], isBot: false };
+  const humanSecond = { id: 'human-2', name: 'G2 Esports', tag: 'G2', logo: '/equipes/g2.webp', roster: [], isBot: false };
+  const bots = Array.from({ length: 13 }, (_, i) => ({
+    id: `bot-${i + 1}`,
+    name: `Bot ${i + 1}`,
+    roster: [],
+    isBot: true,
+  }));
+
+  state.year = 1;
+  const humanLast = { id: 'human-last', name: 'Last', tag: 'LST', logo: '/equipes/lst.webp', roster: [], isBot: false };
+  state.participants = [humanChamp, humanSecond, ...bots, humanLast];
+  state.economy = { 'human-1': 100, 'human-2': 100, 'human-last': 100 };
+  state.bonusPacks = {};
+  state.seasonScores = {
+    'human-1': { points: 22, titles: 2 },
+    'human-2': { points: 14, titles: 1 },
+    'human-last': { points: 0, titles: 0 },
+  };
+  state.allTimeScores = {
+    'human-1': { points: 22, titles: 2, seasonTitles: 0, giantSlayers: 0 },
+    'human-2': { points: 14, titles: 1, seasonTitles: 0, giantSlayers: 0 },
+  };
+  state.recentPlacements = {
+    'human-1': ['TOP1', 'TOP1'],
+    'human-2': ['TOP2', 'TOP4'],
+  };
+
+  const record = awardEndOfYearRankingRewards(state);
+
+  assert.equal(record.championName, 'Karmine Corp');
+  assert.equal(state.seasonHistory.length, 1);
+  assert.equal(state.allTimeScores['human-1'].seasonTitles, 1);
+  // #1 : titre + 1 pack skin uniquement (aucun credit ni pack de puissance)
+  assert.equal(state.economy['human-1'], 100);
+  assert.equal(state.bonusPacks['human-1'].skin_pack, 1);
+  assert.equal(state.bonusPacks['human-1'].wanted, undefined);
+  // #2 : aucune recompense materielle
+  assert.equal(state.economy['human-2'], 100);
+  assert.equal(state.bonusPacks['human-2']?.legendary, undefined);
+  // Dernier (#13-#16) : pack de repechage
+  assert.equal(state.bonusPacks['human-last'].standard, 1);
+  // Annual scores reset for Year 2, but allTimeScores remain intact
+  assert.equal(state.seasonScores['human-1'].points, 0);
+  assert.equal(state.allTimeScores['human-1'].points, 22);
+
+  // Plus de droits TV au lancement du tournoi suivant
+  state.eventIndex = 0;
+  startCurrentEvent({ emit() {} });
+  assert.equal(state.economy['human-1'], 100);
+});
+
 
 

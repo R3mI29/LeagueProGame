@@ -9,6 +9,7 @@ import { EVENTS } from '../../src/constants/seasonConfig.js';
 import { GAMES_TO_WIN } from '../config/constants.js';
 import { advanceTeam, findMatchById, getAliveHumans, isBotCheck } from '../services/playerService.js';
 import {
+  awardEndOfYearRankingRewards,
   awardSeasonRewards,
   buildPlayoffsFromGroups,
   buildPlayoffsFromSwiss,
@@ -209,7 +210,8 @@ export function registerTournamentHandlers(io, socket, {
                 goldenRoadData = { title: "THE GOLDEN ROAD", description: `L'exploit parfait. ${winnerName} a remporté tous les trophées de l'année ${state.year} sans en laisser un seul.${texteRecompense}`, image: '/cardsImg/others/golden_road.jpg' };
             }
          }
-         endOfYearRecap = { year: state.year, history: currentYearHistory, goldenRoadSecret: goldenRoadData };
+         const seasonChampionship = awardEndOfYearRankingRewards(state);
+         endOfYearRecap = { year: state.year, history: currentYearHistory, goldenRoadSecret: goldenRoadData, seasonChampionship };
          state.eventIndex = 0; state.year += 1; 
       }
 

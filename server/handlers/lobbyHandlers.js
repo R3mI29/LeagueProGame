@@ -193,12 +193,29 @@ export function registerLobbyHandlers(io, socket, {
     acknowledge({ ok: true });
   });
 
-  socket.on('start-draft', () => {
-    if (state.phase === 'lobby' && state.participants.length >= 1) {
-      prepareNewGame(state.participants);
-      initializeSeasonBots(state);
-      io.emit('draft-update', state);
+  socket.on('start-draft', (payload, acknowledge) => {
+    const callback = typeof payload === 'function' ? payload : (typeof acknowledge === 'function' ? acknowledge : () => {});
+    const campaignName = typeof payload === 'object' && payload?.campaignName ? String(payload.campaignName).trim() : '';
+
+    if (state.phase !== 'lobby' || state.participants.length < 1) {
+      return callback({ ok: false, error: 'Impossible de démarrer la saison.' });
     }
+    if (!isCurrentPlayerHost()) {
+      return callback({ ok: false, error: "Seul le chef du salon peut démarrer la saison." });
+    }
+
+    prepareNewGame(state.participants);
+    if (campaignName) {
+      state.activeSaveLabel = campaignName.slice(0, 50);
+    }
+    initializeSeasonBots(state);
+    state.participants.forEach((p) => {
+      if (!state.allTimeScores[p.id]) {
+        state.allTimeScores[p.id] = { points: 0, titles: 0, seasonTitles: 0, giantSlayers: 0 };
+      }
+    });
+    io.emit('draft-update', state);
+    callback({ ok: true });
   });
 
   socket.on('toggle-reset', () => {

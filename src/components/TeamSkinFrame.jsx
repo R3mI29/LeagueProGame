@@ -8,7 +8,7 @@ const TAG_POS = {
   br: { box: 'right-0 bottom-0 pl-11 pr-4', clip: 'polygon(18px 0, 100% 0, 100% 100%, 0 100%)', line: 'top-0' },
 };
 
-export default function TeamSkinFrame({ skinId, highlight = false, className = '', children }) {
+export default function TeamSkinFrame({ skinId, className = '', children }) {
   const skin = getSkin(skinId);
   const fx = skin.effect;
   const decor = skin.decor;

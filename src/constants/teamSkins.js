@@ -5,7 +5,7 @@ import { EVENTS } from './seasonConfig.js';
 // free : possédé d'office. Sinon il faut un grantSkin() côté serveur.
 const MSI_LOGO = EVENTS.find(e => e.id === 'msi')?.logo;
 // Ajoute ceci en haut de src/constants/teamSkins.js (sous tes imports)
-const WORLDS_LOGO = EVENTS.find(e => e.id === 'worlds')?.logo;
+
 
 const RARITY_RANK = {
   'Commune': 1,

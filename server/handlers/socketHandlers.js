@@ -6,8 +6,14 @@ import { registerSaveHandlers } from './saveHandlers.js';
 import { registerDevHandlers } from './devHandlers.js';
 
 const defaultGameManager = {
-  async archive() {
-    return { saveId: null };
+  async archive(label = 'partie') {
+    return { saveId: null, label };
+  },
+  async overwrite(saveId) {
+    return { saveId };
+  },
+  async quickSave(label = 'partie') {
+    return { saveId: null, label };
   },
   async list() {
     return [];
@@ -15,10 +21,24 @@ const defaultGameManager = {
   async load() {
     return { restored: false };
   },
+  async delete(saveId) {
+    return { deleted: true, saveId };
+  },
+  async deleteAll() {
+    return { deletedAll: true };
+  },
+  async clearActive() {
+    return true;
+  },
 };
 
 export function registerSocketHandlers(io, socket, { gameManager = defaultGameManager } = {}) {
   socket.emit('draft-update', state);
+
+  const mergedGameManager = {
+    ...defaultGameManager,
+    ...gameManager,
+  };
 
   const getCurrentPlayer = () => state.participants.find(participant => participant.id === socket.id);
   const isCurrentPlayerHost = () => {
@@ -40,7 +60,7 @@ export function registerSocketHandlers(io, socket, { gameManager = defaultGameMa
 
   const context = {
     state,
-    gameManager,
+    gameManager: mergedGameManager,
     getCurrentPlayer,
     isCurrentPlayerHost,
   };

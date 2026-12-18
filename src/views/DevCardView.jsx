@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { socket } from '../api/socket';
-import { CARD_POOL, RARITY_ORDER, registerCardInPool, unregisterCardFromPool, getCardTeamTags, getCardTeamDisplay } from '../constants/cardPlayers';
+import { CARD_POOL, RARITY_ORDER, registerCardInPool, unregisterCardFromPool, getCardTeamTags } from '../constants/cardPlayers';
 import { isClubLegendCard } from '../constants/clubLegends';
 import { ORDERED_ROLES } from '../constants/roles';
 import { EVENTS } from '../constants/seasonConfig';
@@ -21,16 +21,16 @@ export default function DevCardsView({ onClose, state }) {
   const [filterRole, setFilterRole] = useState('Tous');
   const [filterRarity, setFilterRarity] = useState('Tous');
   const [searchQuery, setSearchQuery] = useState('');
-  const [poolVersion, setPoolVersion] = useState(0);
+  const [cardsPool, setCardsPool] = useState(() => [...CARD_POOL]);
 
   useEffect(() => {
     const handleCardSaved = (card) => {
       registerCardInPool(card);
-      setPoolVersion(v => v + 1);
+      setCardsPool([...CARD_POOL]);
     };
     const handleCardDeleted = (cardId) => {
       unregisterCardFromPool(cardId);
-      setPoolVersion(v => v + 1);
+      setCardsPool([...CARD_POOL]);
     };
 
     socket.on('dev-card-saved', handleCardSaved);
@@ -45,15 +45,15 @@ export default function DevCardsView({ onClose, state }) {
   const customCardsCount = useMemo(() => {
     const list = state?.createdCardsThisGame || [];
     return list.length;
-  }, [state?.createdCardsThisGame, poolVersion]);
+  }, [state?.createdCardsThisGame]);
 
   const legendCardsCount = useMemo(() => {
-    return CARD_POOL.filter(isClubLegendCard).length;
-  }, [poolVersion]);
+    return cardsPool.filter(isClubLegendCard).length;
+  }, [cardsPool]);
 
   const rarityCounts = useMemo(() => {
     const counts = {
-      Total: CARD_POOL.length,
+      Total: cardsPool.length,
       Commune: 0,
       Rare: 0,
       'Épique': 0,
@@ -61,17 +61,17 @@ export default function DevCardsView({ onClose, state }) {
       WANTED: 0,
       SECRET: 0,
     };
-    CARD_POOL.forEach(card => {
+    cardsPool.forEach(card => {
       if (counts[card.rarity] !== undefined) {
         counts[card.rarity]++;
       }
     });
     return counts;
-  }, [poolVersion]);
+  }, [cardsPool]);
 
   const displayedCards = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return CARD_POOL
+    return cardsPool
       .filter(c => {
         const isThisGameCard = (state?.createdCardsThisGame || []).some(x => x.id === c.id);
         const matchRole =
@@ -103,15 +103,11 @@ export default function DevCardsView({ onClose, state }) {
         }
         return (RARITY_ORDER[a.rarity] || 0) - (RARITY_ORDER[b.rarity] || 0);
       });
-  }, [filterRole, filterRarity, searchQuery, poolVersion, CARD_POOL.length, state?.createdCardsThisGame]);
+  }, [filterRole, filterRarity, searchQuery, cardsPool, state?.createdCardsThisGame]);
 
   const handleGiveCard = (cardId) => socket.emit('dev-give-card', cardId);
   const handleSetEvent = (idx) => socket.emit('dev-set-event', idx);
   const handleGiveMoney = () => socket.emit('dev-give-money', 1000);
-  const handleOpenWantedPack = () => {
-    socket.emit('dev-open-pack', 'wanted');
-    onClose();
-  };
 
   return (
     <div className="fixed inset-0 bg-[#08090d]/95 backdrop-blur-md z-[10000] flex flex-col p-5 font-sans">

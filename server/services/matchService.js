@@ -4,6 +4,7 @@ import { CUSTOM_CARD_EVENTS } from '../../src/constants/cardEvents.js';
 import { SECRET_UNLOCKS } from '../../src/constants/secretUnlocks.js';
 import { isBotCheck, advanceTeam } from './playerService.js';
 import { getSynergy } from '../../src/constants/synergy.js';
+import { calculateFullRankings, getGiantSlayerBounty } from '../../src/constants/rankingConfig.js';
 
 export function getTeamRating(team) {
   if (!team || !team.roster || team.roster.length === 0) return 0;
@@ -14,8 +15,8 @@ export function simulateGame(match, state) {
   const teamA = match.teamA;
   const teamB = match.teamB;
 
-  let ratingA = getTeamRating(teamA) + getSynergy(teamA.roster).bonus + (match.boBuffA || 0);
-  let ratingB = getTeamRating(teamB) + getSynergy(teamB.roster).bonus + (match.boBuffB || 0);
+  let ratingA = getTeamRating(teamA) + getSynergy(teamA.roster, teamA).bonus + (match.boBuffA || 0);
+  let ratingB = getTeamRating(teamB) + getSynergy(teamB.roster, teamB).bonus + (match.boBuffB || 0);
   const triggeredEvents = [];
   const ALL_EVENTS = [...CUSTOM_CARD_EVENTS];
 
@@ -134,6 +135,42 @@ export function finalizeMatch(match, io, gameState = state) {
   match.currentEvents = [];
   match.pendingEvents = [];
   match.winnerSidePending = null;
+
+  // Prime "Chasseur de Géants" (lorsqu'un Power Ranking existe déjà)
+  const loser = match.winner?.id === match.teamA?.id ? match.teamB : match.teamA;
+  const hasRecentResults = Object.values(gameState.recentPlacements || {}).some(
+    (arr) => Array.isArray(arr) && arr.length > 0
+  );
+  if (hasRecentResults && match.winner && loser && Array.isArray(gameState.participants) && gameState.participants.length > 1) {
+    const rankings = calculateFullRankings(
+      gameState.participants,
+      gameState.seasonScores,
+      gameState.recentPlacements,
+      gameState
+    );
+    const winnerEntry = rankings.find((r) => r.team.id === match.winner.id);
+    const loserEntry = rankings.find((r) => r.team.id === loser.id);
+    const bounty = getGiantSlayerBounty(winnerEntry?.powerRank, loserEntry?.powerRank);
+
+    if (bounty > 0) {
+      match.giantSlayerReward = {
+        amount: bounty,
+        loserName: loser.name,
+        loserRank: loserEntry.powerRank,
+      };
+      if (!gameState.allTimeScores) gameState.allTimeScores = {};
+      if (!gameState.allTimeScores[match.winner.id]) {
+        gameState.allTimeScores[match.winner.id] = { points: 0, titles: 0, seasonTitles: 0, giantSlayers: 0 };
+      }
+      gameState.allTimeScores[match.winner.id].giantSlayers =
+        (gameState.allTimeScores[match.winner.id].giantSlayers || 0) + 1;
+
+      if (!isBotCheck(match.winner)) {
+        if (!gameState.economy) gameState.economy = {};
+        gameState.economy[match.winner.id] = (gameState.economy[match.winner.id] || 0) + bounty;
+      }
+    }
+  }
 
   SECRET_UNLOCKS.forEach(secret => secret.checkAndApply(match, gameState, io));
   applyTournamentResult(match, gameState);

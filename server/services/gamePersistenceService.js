@@ -1,6 +1,7 @@
 import { constants as fsConstants } from 'node:fs';
-import { access, copyFile, mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, readdir, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { restoreGameState } from '../state/gameState.js';
 import {
@@ -8,9 +9,14 @@ import {
   restorePlayerSessions,
 } from './playerSessionService.js';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const PROJECT_ROOT = path.resolve(__dirname, '../../');
+
 export const SAVE_SCHEMA_VERSION = 1;
+export const ROLLING_AUTOSAVE_ID = 'autosave-derniere-session.json';
 export const DEFAULT_SAVE_PATH = path.resolve(
-  process.env.GAME_DATA_DIR || path.join(process.cwd(), 'data'),
+  process.env.GAME_DATA_DIR || path.join(PROJECT_ROOT, 'data'),
   'active-game.json',
 );
 export const DEFAULT_SAVES_DIRECTORY = path.join(path.dirname(DEFAULT_SAVE_PATH), 'saves');
@@ -61,10 +67,9 @@ export function isGameStateStable(gameState) {
   return collectMatches(gameState).every(match => !String(match.status).startsWith('simulating'));
 }
 
-export function createGameSnapshot(gameState, { label = null } = {}) {
+export function createGameSnapshot(gameState, { label = null, savedAt = new Date().toISOString() } = {}) {
   const cloned = structuredClone(gameState);
 
-  // Nettoyer les données d'animation des matchs terminés pour alléger les saves
   const allMatches = [
     ...(cloned.bracket?.flat() || []),
     ...(cloned.groups?.flatMap(g => g.matches) || []),
@@ -83,7 +88,7 @@ export function createGameSnapshot(gameState, { label = null } = {}) {
 
   return {
     schemaVersion: SAVE_SCHEMA_VERSION,
-    savedAt: new Date().toISOString(),
+    savedAt,
     label,
     gameState: cloned,
     playerSessions: exportPlayerSessions(
@@ -101,7 +106,7 @@ async function fileExists(filePath) {
   }
 }
 
-async function writeSnapshot(snapshot, filePath) {
+async function writeSnapshot(snapshot, filePath, { keepBackup = false } = {}) {
   const directory = path.dirname(filePath);
   const temporaryPath = `${filePath}.tmp`;
   const backupPath = `${filePath}.backup`;
@@ -112,7 +117,7 @@ async function writeSnapshot(snapshot, filePath) {
     mode: 0o600,
   });
 
-  if (await fileExists(filePath)) {
+  if (keepBackup && (await fileExists(filePath))) {
     await copyFile(filePath, backupPath);
   }
   try {
@@ -129,13 +134,25 @@ async function writeSnapshot(snapshot, filePath) {
 
 export async function persistGameSnapshot(gameState, { filePath = DEFAULT_SAVE_PATH } = {}) {
   if (!isGameStateStable(gameState)) return false;
-  await writeSnapshot(createGameSnapshot(gameState), filePath);
+  await writeSnapshot(createGameSnapshot(gameState), filePath, { keepBackup: true });
   return true;
+}
+
+export async function clearActiveGameSnapshot({ filePath = DEFAULT_SAVE_PATH } = {}) {
+  if (scheduledSave) {
+    clearTimeout(scheduledSave);
+    scheduledSave = null;
+  }
+  pendingSnapshot = null;
+  await writeQueue;
+  await rm(filePath, { force: true }).catch(() => {});
+  await rm(`${filePath}.backup`, { force: true }).catch(() => {});
+  await rm(`${filePath}.tmp`, { force: true }).catch(() => {});
 }
 
 function enqueueSnapshot(snapshot, filePath) {
   writeQueue = writeQueue
-    .then(() => writeSnapshot(snapshot, filePath))
+    .then(() => writeSnapshot(snapshot, filePath, { keepBackup: true }))
     .catch(error => {
       console.error('[SAVE] Unable to persist game state:', error);
     });
@@ -146,6 +163,7 @@ export function scheduleGameSnapshot(
   gameState,
   { filePath = DEFAULT_SAVE_PATH, delay = 100 } = {},
 ) {
+  if (gameState.phase === 'lobby') return false;
   if (!isGameStateStable(gameState)) return false;
 
   pendingSnapshot = {
@@ -180,9 +198,15 @@ function applySnapshot(gameState, snapshot) {
   relinkTeamReferences(gameState);
   restorePlayerSessions(snapshot.playerSessions);
 
+  if (gameState.phase === 'lobby') {
+    gameState.participants = [];
+    gameState.awaitingResumeDecision = false;
+    return;
+  }
+
   gameState.participants.forEach(participant => {
     participant.isBot = true;
-    participant.isDisconnected = !participant.id.startsWith('bot-');
+    participant.isDisconnected = !participant.id.startsWith('bot-') && !participant.isPermanentBot;
   });
   gameState.awaitingResumeDecision = gameState.participants.length > 0;
 }
@@ -198,6 +222,10 @@ export async function loadGameSnapshot(
 
     try {
       const snapshot = await readSnapshot(candidatePath);
+      if (snapshot.gameState?.phase === 'lobby') {
+        await clearActiveGameSnapshot({ filePath });
+        return { restored: false };
+      }
       applySnapshot(gameState, snapshot);
 
       return {
@@ -238,21 +266,28 @@ export async function archiveGameSnapshot(
     label = 'partie',
     activeFilePath = DEFAULT_SAVE_PATH,
     savesDirectory = DEFAULT_SAVES_DIRECTORY,
+    isAutoSave = false,
   } = {},
 ) {
   await mkdir(savesDirectory, { recursive: true });
-  const saveId = createSaveId(label);
+  const saveId = isAutoSave ? ROLLING_AUTOSAVE_ID : createSaveId(label);
   const destination = getSavePath(saveId, savesDirectory);
+  const savedAt = new Date().toISOString();
 
   if (isGameStateStable(gameState)) {
-    await writeSnapshot(createGameSnapshot(gameState, { label }), destination);
+    if (!isAutoSave) {
+      gameState.activeSaveId = saveId;
+      gameState.activeSaveLabel = label;
+      gameState.lastSavedAt = savedAt;
+    }
+    await writeSnapshot(createGameSnapshot(gameState, { label, savedAt }), destination, { keepBackup: false });
   } else if (await fileExists(activeFilePath)) {
     await copyFile(activeFilePath, destination);
   } else {
     throw new Error('Aucune version stable de la partie ne peut être sauvegardée.');
   }
 
-  return { saveId, label, filePath: destination };
+  return { saveId, label, filePath: destination, savedAt };
 }
 
 export async function listGameSnapshots({
@@ -266,16 +301,31 @@ export async function listGameSnapshots({
     if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
     try {
       const snapshot = await readSnapshot(getSavePath(entry.name, savesDirectory));
+      const gs = snapshot.gameState || {};
+      const humanParticipants = (gs.participants || []).filter(
+        participant => !participant.id.startsWith('bot-') && !participant.isPermanentBot
+      );
+      const humanTeams = humanParticipants.map(participant => ({
+        name: participant.name,
+        tag: participant.tag || '',
+        logo: participant.logo || '',
+        credits: gs.economy?.[participant.id] ?? 0,
+        points: gs.seasonScores?.[participant.id]?.points ?? 0,
+        titles: (gs.allTimeScores?.[participant.id]?.titles ?? gs.seasonScores?.[participant.id]?.titles) || 0,
+      }));
+      const isAutoSave = entry.name === ROLLING_AUTOSAVE_ID || Boolean(String(snapshot.label || '').startsWith('[AutoSave]'));
+
       saves.push({
         id: entry.name,
-        label: snapshot.label,
+        label: snapshot.label || entry.name.replace('.json', ''),
         savedAt: snapshot.savedAt,
-        phase: snapshot.gameState.phase,
-        year: snapshot.gameState.year,
-        eventIndex: snapshot.gameState.eventIndex,
-        players: snapshot.gameState.participants
-          .filter(participant => !participant.id.startsWith('bot-'))
-          .map(participant => participant.name),
+        phase: gs.phase,
+        year: gs.year || 1,
+        eventIndex: gs.eventIndex || 0,
+        isAutoSave,
+        totalEventsPlayed: Array.isArray(gs.history) ? gs.history.length : 0,
+        players: humanParticipants.map(participant => participant.name),
+        humanTeams,
       });
     } catch (error) {
       console.error(`[SAVE] Unable to inspect ${entry.name}:`, error);
@@ -293,34 +343,121 @@ export async function loadArchivedGame(
   const filePath = getSavePath(saveId, savesDirectory);
   const snapshot = await readSnapshot(filePath);
   applySnapshot(gameState, snapshot);
-  return { restored: true, filePath, savedAt: snapshot.savedAt };
+  if (saveId !== ROLLING_AUTOSAVE_ID) {
+    gameState.activeSaveId = saveId;
+    gameState.activeSaveLabel = snapshot.label || saveId.replace('.json', '');
+  }
+  gameState.lastSavedAt = snapshot.savedAt;
+  return { restored: true, filePath, savedAt: snapshot.savedAt, label: snapshot.label };
 }
 
 export async function overwriteGameSnapshot(
   gameState,
   saveId,
-  { savesDirectory = DEFAULT_SAVES_DIRECTORY } = {},
+  {
+    savesDirectory = DEFAULT_SAVES_DIRECTORY,
+    label: explicitLabel = null,
+  } = {},
 ) {
   const filePath = getSavePath(saveId, savesDirectory);
   if (!(await fileExists(filePath))) {
     throw new Error('La sauvegarde sélectionnée est introuvable.');
   }
 
-  let label = `Saison ${gameState.year || 1}`;
-  try {
-    const existing = await readSnapshot(filePath);
-    if (existing.label) label = existing.label;
-  } catch (err) {
-    console.warn('[SAVE] Could not read existing label:', err);
+  let label = explicitLabel && String(explicitLabel).trim() ? String(explicitLabel).trim() : `Saison ${gameState.year || 1}`;
+  if (!explicitLabel) {
+    try {
+      const existing = await readSnapshot(filePath);
+      if (existing.label) label = existing.label;
+    } catch (err) {
+      console.warn('[SAVE] Could not read existing label:', err);
+    }
   }
 
-  if (isGameStateStable(gameState)) {
-    await writeSnapshot(createGameSnapshot(gameState, { label }), filePath);
-  } else {
+  if (!isGameStateStable(gameState)) {
     throw new Error('Impossible de sauvegarder pendant une simulation de match.');
   }
 
-  return { saveId, label, filePath, savedAt: new Date().toISOString() };
+  const savedAt = new Date().toISOString();
+  gameState.activeSaveId = saveId;
+  gameState.activeSaveLabel = label;
+  gameState.lastSavedAt = savedAt;
+  await writeSnapshot(createGameSnapshot(gameState, { label, savedAt }), filePath, { keepBackup: false });
+
+  return { saveId, label, filePath, savedAt };
+}
+
+export async function quickSaveGameSnapshot(
+  gameState,
+  {
+    label = null,
+    savesDirectory = DEFAULT_SAVES_DIRECTORY,
+  } = {},
+) {
+  if (!isGameStateStable(gameState)) {
+    throw new Error('Impossible de sauvegarder pendant une simulation de match.');
+  }
+
+  const currentSlotId = gameState.activeSaveId;
+  if (currentSlotId && currentSlotId !== ROLLING_AUTOSAVE_ID) {
+    const slotPath = getSavePath(currentSlotId, savesDirectory);
+    if (await fileExists(slotPath)) {
+      return overwriteGameSnapshot(gameState, currentSlotId, {
+        savesDirectory,
+        label: label || gameState.activeSaveLabel || null,
+      });
+    }
+  }
+
+  const humanTags = (gameState.participants || [])
+    .filter(p => !p.id.startsWith('bot-') && !p.isPermanentBot)
+    .map(p => p.tag || p.name)
+    .filter(Boolean)
+    .slice(0, 3);
+  const defaultLabel = label
+    || gameState.activeSaveLabel
+    || (humanTags.length > 0 ? `Campagne ${humanTags.join(' • ')}` : `Campagne Saison ${gameState.year || 1}`);
+
+  return archiveGameSnapshot(gameState, {
+    label: defaultLabel,
+    savesDirectory,
+  });
+}
+
+export async function deleteGameSnapshot(
+  saveId,
+  {
+    gameState = null,
+    savesDirectory = DEFAULT_SAVES_DIRECTORY,
+  } = {},
+) {
+  const filePath = getSavePath(saveId, savesDirectory);
+  await rm(filePath, { force: true });
+  await rm(`${filePath}.backup`, { force: true }).catch(() => {});
+  if (gameState && gameState.activeSaveId === saveId) {
+    gameState.activeSaveId = null;
+    gameState.activeSaveLabel = null;
+  }
+  return { deleted: true, saveId };
+}
+
+export async function deleteAllGameSnapshots({
+  gameState = null,
+  savesDirectory = DEFAULT_SAVES_DIRECTORY,
+} = {}) {
+  if (await fileExists(savesDirectory)) {
+    const entries = await readdir(savesDirectory, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.isFile() && (entry.name.endsWith('.json') || entry.name.endsWith('.backup') || entry.name.endsWith('.tmp'))) {
+        await rm(path.join(savesDirectory, entry.name), { force: true }).catch(() => {});
+      }
+    }
+  }
+  if (gameState) {
+    gameState.activeSaveId = null;
+    gameState.activeSaveLabel = null;
+  }
+  return { deletedAll: true };
 }
 
 export async function flushGameSnapshot(
@@ -332,7 +469,7 @@ export async function flushGameSnapshot(
     scheduledSave = null;
   }
 
-  if (isGameStateStable(gameState)) {
+  if (gameState.phase !== 'lobby' && isGameStateStable(gameState)) {
     pendingSnapshot = {
       filePath,
       value: createGameSnapshot(gameState),
@@ -349,7 +486,9 @@ export function createPersistentIo(io, gameState) {
   return {
     emit(event, ...args) {
       const result = io.emit(event, ...args);
-      if (event === 'draft-update') scheduleGameSnapshot(gameState);
+      if (event === 'draft-update' && gameState.phase !== 'lobby') {
+        scheduleGameSnapshot(gameState);
+      }
       return result;
     },
   };

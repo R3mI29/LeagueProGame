@@ -69,7 +69,6 @@ export default function GslGroupView({ state, event }) {
     const teamAStyle = getTeamStyle(match.teamA);
     const teamBStyle = getTeamStyle(match.teamB);
     
-    const boxGlow = isMyTurn && isWorlds ? `0 0 15px rgba(255, 255, 255, 0.15)` : 'none';
     const borderStyle = isMyTurn ? `1px solid ${theme.accent}` : `1px solid ${theme.border}`;
     
     let winnerBg = 'transparent';

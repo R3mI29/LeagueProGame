@@ -45,14 +45,12 @@ async function waitForHttpUrl(url, maxRetries = 30) {
 async function main() {
   console.log('\n🚀 Préparation de la session en ligne...\n');
 
-  // 1. Vérifier si dist existe, sinon build
-  if (!fs.existsSync(path.join(rootDir, 'dist', 'index.html'))) {
-    console.log('📦 Compilation du frontend (npm run build)...');
-    await new Promise((resolve, reject) => {
-      const buildProc = spawn('npm.cmd', ['run', 'build'], { cwd: rootDir, stdio: 'inherit' });
-      buildProc.on('close', code => (code === 0 ? resolve() : reject(new Error('Build failed'))));
-    });
-  }
+  // 1. Compiler systématiquement le frontend pour éviter de servir un dist/ obsolète
+  console.log('📦 Compilation du frontend (npm run build)...');
+  await new Promise((resolve, reject) => {
+    const buildProc = spawn('npm.cmd', ['run', 'build'], { cwd: rootDir, stdio: 'inherit' });
+    buildProc.on('close', code => (code === 0 ? resolve() : reject(new Error('Build failed'))));
+  });
 
   // 2. Vérifier si le serveur écoute déjà sur le port 3001
   const serverRunning = await checkPort(3001);

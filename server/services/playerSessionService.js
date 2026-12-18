@@ -89,10 +89,19 @@ export function transferPlayerIdentity(gameState, oldId, newId) {
     gameState.sponsorOfferings,
     gameState.bonusPacks,
     gameState.seasonScores,
+    gameState.allTimeScores,
+    gameState.dynastyMilestonesClaimed,
+    gameState.lastRankingRewards,
     gameState.recentPlacements,
     gameState.activeContracts,
     gameState.completedContracts,
   ].forEach(map => transferMapEntry(map, oldId, newId));
+
+  if (Array.isArray(gameState.seasonHistory)) {
+    gameState.seasonHistory.forEach(entry => {
+      if (entry && entry.championId === oldId) entry.championId = newId;
+    });
+  }
 
   gameState.readyPlayers = replaceId(gameState.readyPlayers, oldId, newId);
   gameState.roundReady = replaceId(gameState.roundReady, oldId, newId);

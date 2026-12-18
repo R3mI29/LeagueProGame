@@ -5,8 +5,17 @@ import { EVENTS } from '../../src/constants/seasonConfig.js';
 import { ORDERED_ROLES } from '../../src/constants/roles.js';
 import { SKINS, grantSkin, equipRarestSkin } from '../../src/constants/teamSkins.js';
 import { isBotCheck, getUniqueBotTeam } from './playerService.js';
-import { getCardById, cardToRosterEntry, generateBotRosterFromCards, upgradeBotRoster, openPack } from '../services/cardService.js';
+import {
+  getCardById,
+  cardToRosterEntry,
+  generateBotRosterFromCards,
+  openBotStarterPack,
+  openBotPack,
+  addCardsToBotCollection,
+  selectOptimalBotRoster,
+} from '../services/cardService.js';
 import { shuffleArray, seedTeams } from '../utils/random.js';
+import { calculateFullRankings, getSeasonRankReward } from '../../src/constants/rankingConfig.js';
 
 
 // Barème de rattrapage sur les 4 derniers tournois (Max = 4 x 100$= 400$)
@@ -96,23 +105,41 @@ export function initializeSeasonBots(gameState = state) {
   if (existingBots.length === 0) {
     const numBots = TOTAL_TEAMS - playerTeams.length;
     const bots = [];
+    if (!gameState.cardCollections) gameState.cardCollections = {};
+    if (!gameState.activeLineups) gameState.activeLineups = {};
+    if (!gameState.economy) gameState.economy = {};
+    if (!gameState.starterPackClaimed) gameState.starterPackClaimed = {};
+
     for (let i = 1; i <= numBots; i++) {
       const botId = `bot-${i}`;
-      const botRoster = generateBotRosterFromCards();
       const botTeam = getUniqueBotTeam(bots);
-      
-      if (!gameState.cardCollections) gameState.cardCollections = {};
-      if (!gameState.activeLineups) gameState.activeLineups = {};
-      if (!gameState.cardCollections[botId]) gameState.cardCollections[botId] = {};
-      if (!gameState.activeLineups[botId]) gameState.activeLineups[botId] = {};
-      
-      botRoster.forEach(card => {
-        card.contract = 'LIFETIME';
-        gameState.cardCollections[botId][card.id] = 'LIFETIME';
-        gameState.activeLineups[botId][card.role] = card.id;
+      const botCollection = {};
+
+      // Départ strictement à armes égales avec les humains :
+      // 1 Starter Pack (6 cartes À VIE) + 100 $ dépensés dans 1 Pack Standard initial, avec affinité club IA
+      const starterCards = openBotStarterPack(botTeam.tag);
+      addCardsToBotCollection(botCollection, starterCards, { isStarter: true });
+      const firstStandardPack = openBotPack('standard', botTeam.tag);
+      addCardsToBotCollection(botCollection, firstStandardPack, { isStarter: false, lifetimeChance: 0.01 });
+
+      gameState.cardCollections[botId] = botCollection;
+      gameState.starterPackClaimed[botId] = true;
+      gameState.economy[botId] = 0;
+      gameState.activeLineups[botId] = {};
+
+      const botRoster = selectOptimalBotRoster(botCollection, botTeam.tag);
+      botRoster.forEach((entry) => {
+        gameState.activeLineups[botId][entry.role] = entry.id;
       });
 
-      bots.push({ id: botId, name: botTeam.name, tag: botTeam.tag, logo: botTeam.logo, roster: botRoster, isBot: true });
+      bots.push({
+        id: botId,
+        name: botTeam.name,
+        tag: botTeam.tag,
+        logo: botTeam.logo,
+        roster: botRoster,
+        isBot: true,
+      });
     }
     gameState.participants = [...playerTeams, ...bots];
   }
@@ -151,6 +178,9 @@ export function startCurrentEvent(io) {
   state.participants.forEach(p => {
     if (isBotCheck(p)) equipRarestSkin(state, p.id);
   });
+
+  // Nettoyer la bannière de récompense de fin de saison précédente à l'entrée du tournoi
+  state.lastRankingRewards = {};
 
   const currentEvent = EVENTS[state.eventIndex];
   state.phase = 'tournament';
@@ -355,6 +385,15 @@ export function awardSeasonRewards() {
     moneyEarned += (catchupBonuses[p.id] || 0);
     state.seasonScores[p.id].points += pointsEarned;
 
+    if (!state.allTimeScores) state.allTimeScores = {};
+    if (!state.allTimeScores[p.id]) {
+      state.allTimeScores[p.id] = { points: 0, titles: 0, seasonTitles: 0, giantSlayers: 0 };
+    }
+    state.allTimeScores[p.id].points = (state.allTimeScores[p.id].points || 0) + pointsEarned;
+    if (p.id === championId) {
+      state.allTimeScores[p.id].titles = (state.allTimeScores[p.id].titles || 0) + 1;
+    }
+
     // Effet Zeus (Worlds Finals MVP) : Si sa carte est jouée pendant le tournoi, gains en gold +20%
     const hasZeus = p.roster?.some(player => player?.id === 'zeus-mvp-2023' || (player?.baseName === 'Zeus' && player?.rarity === 'WANTED'))
       || Object.values(state.activeLineups?.[p.id] || {}).some(cardId => cardId === 'zeus-mvp-2023');
@@ -451,62 +490,145 @@ export function awardSeasonRewards() {
         getOrRefreshSponsorOfferings(state, p.id);
       }
     } else {
+      if (!state.cardCollections) state.cardCollections = {};
+      if (!state.cardCollections[p.id]) state.cardCollections[p.id] = {};
+      const botCollection = state.cardCollections[p.id];
+
+      // S'assurer que le roster actuel est bien reflété dans la collection du bot
       if (Array.isArray(p.roster)) {
-        p.roster = p.roster.map(pro => {
-          if (!pro) return pro;
-          if (pro.id && typeof pro.id === 'string' && pro.id.toLowerCase().includes('caliste') && pro.rarity === 'WANTED') {
-            pro.rating = (pro.rating || 89) + 1;
-            pro.overall = (pro.overall || 89) + 1;
+        p.roster.forEach((pro) => {
+          if (!pro?.id) return;
+          if (pro.id.toLowerCase().includes('caliste') && pro.rarity === 'WANTED') {
+            if (!state.cardStats) state.cardStats = {};
+            if (!state.cardStats[p.id]) state.cardStats[p.id] = {};
+            state.cardStats[p.id][pro.id] = (state.cardStats[p.id][pro.id] || 0) + 1;
           }
-          if (pro.contract === 'LIFETIME') return pro; 
-          let currentContract = pro.contract !== undefined ? pro.contract : 3;
-          currentContract -= 1;
-          
-          if (currentContract <= 0) {
-            const collection = state.cardCollections?.[p.id] || {};
-            const lifetimeIds = Object.keys(collection).filter(id => collection[id] === 'LIFETIME');
-            let bestLifetime = null;
-            lifetimeIds.forEach(id => {
-                const card = getCardById(id);
-                if (card && card.role === pro.role) {
-                    if (!bestLifetime || (card.rating || card.overall || 0) > (bestLifetime.rating || bestLifetime.overall || 0)) bestLifetime = card;
-                }
-            });
-            if (bestLifetime) {
-                const newPro = cardToRosterEntry(bestLifetime);
-                newPro.contract = 'LIFETIME'; 
-                if (!state.activeLineups[p.id]) state.activeLineups[p.id] = {};
-                state.activeLineups[p.id][pro.role] = newPro.id;
-                return newPro;
-            } else {
-                let replacement = null;
-                let attempts = 0;
-                while (!replacement && attempts++ < 30) {
-                  replacement = openPack('standard').find(c => c.role === pro.role);
-                }
-                if (!replacement) {
-                  replacement = getCardById('fnc-humanoid') || { id: `bot-fallback-${pro.role}`, name: `Bot ${pro.role}`, role: pro.role, rating: 70, overall: 70 };
-                }
-                const newPro = cardToRosterEntry(replacement);
-                newPro.contract = 3; 
-                if (!state.activeLineups[p.id]) state.activeLineups[p.id] = {};
-                state.activeLineups[p.id][pro.role] = newPro.id;
-                return newPro;
-            }
-          } else {
-            pro.contract = currentContract;
-            return pro;
+          const existing = botCollection[pro.id];
+          if (existing === undefined) {
+            botCollection[pro.id] = pro.contract ?? 3;
           }
         });
-        p.roster = upgradeBotRoster(p.roster, Math.floor(moneyEarned / 100));
-        p.roster.forEach(c => {
-          if (c && c.role && c.id) {
-            if (!state.activeLineups[p.id]) state.activeLineups[p.id] = {};
-            state.activeLineups[p.id][c.role] = c.id;
+
+        // Décrémenter d'1 an les contrats des 5 titulaires actifs (comme les joueurs humains)
+        p.roster.forEach((pro) => {
+          if (!pro?.id) return;
+          const currentContract = botCollection[pro.id];
+          if (currentContract !== 'LIFETIME' && typeof currentContract === 'number') {
+            const next = currentContract - 1;
+            if (next <= 0) delete botCollection[pro.id];
+            else botCollection[pro.id] = next;
           }
         });
       }
+
+      // Accumuler les vrais dollars gagnés et acheter des packs avec affinité club
+      state.economy[p.id] = (state.economy[p.id] || 0) + moneyEarned;
+      while (state.economy[p.id] >= 100) {
+        if (state.economy[p.id] >= 350 && Math.random() < 0.4) {
+          state.economy[p.id] -= 250;
+          addCardsToBotCollection(botCollection, openBotPack('elite', p.tag), { lifetimeChance: 0.02 });
+        } else {
+          state.economy[p.id] -= 100;
+          addCardsToBotCollection(botCollection, openBotPack('standard', p.tag), { lifetimeChance: 0.01 });
+        }
+      }
+
+      p.roster = selectOptimalBotRoster(botCollection, p.tag);
+      if (!state.activeLineups[p.id]) state.activeLineups[p.id] = {};
+      p.roster.forEach((c) => {
+        if (c && c.role && c.id) {
+          if (c.id.toLowerCase().includes('caliste') && c.rarity === 'WANTED') {
+            const played = state.cardStats?.[p.id]?.[c.id] || 0;
+            c.rating += played;
+          }
+          state.activeLineups[p.id][c.role] = c.id;
+        }
+      });
       equipRarestSkin(state, p.id);
     }
   });
+}
+
+export function awardEndOfYearRankingRewards(gameState = state) {
+  if (!Array.isArray(gameState.participants) || gameState.participants.length === 0) return null;
+
+  const standings = calculateFullRankings(
+    gameState.participants,
+    gameState.seasonScores,
+    gameState.recentPlacements,
+    gameState
+  );
+  if (standings.length === 0) return null;
+
+  const seasonChampion = standings[0];
+  const runnerUp = standings[1] || null;
+  const thirdPlace = standings[2] || null;
+  const completedYear = gameState.year || 1;
+
+  if (!gameState.allTimeScores) gameState.allTimeScores = {};
+  if (!gameState.seasonHistory) gameState.seasonHistory = [];
+  if (!gameState.bonusPacks) gameState.bonusPacks = {};
+  if (!gameState.lastRankingRewards) gameState.lastRankingRewards = {};
+
+  const champId = seasonChampion.team.id;
+  if (!gameState.allTimeScores[champId]) {
+    gameState.allTimeScores[champId] = { points: 0, titles: 0, seasonTitles: 0, giantSlayers: 0 };
+  }
+  gameState.allTimeScores[champId].seasonTitles =
+    (gameState.allTimeScores[champId].seasonTitles || 0) + 1;
+
+  const seasonRecord = {
+    year: completedYear,
+    championId: champId,
+    championName: seasonChampion.team.name,
+    championTag: seasonChampion.team.tag || '',
+    championLogo: seasonChampion.team.logo || '',
+    points: seasonChampion.points,
+    runnerUpName: runnerUp?.team?.name || null,
+    thirdPlaceName: thirdPlace?.team?.name || null,
+  };
+  gameState.seasonHistory.push(seasonRecord);
+
+  standings.forEach((entry) => {
+    const team = entry.team;
+    const reward = getSeasonRankReward(entry.championshipRank);
+
+    if (!isBotCheck(team)) {
+      if (reward.bonusPacks) {
+        if (!gameState.bonusPacks[team.id]) gameState.bonusPacks[team.id] = {};
+        for (const [packKey, qty] of Object.entries(reward.bonusPacks)) {
+          gameState.bonusPacks[team.id][packKey] =
+            (gameState.bonusPacks[team.id][packKey] || 0) + qty;
+        }
+      }
+      if (reward.bonusPacks || entry.championshipRank <= 3) {
+        gameState.lastRankingRewards[team.id] = {
+          year: completedYear,
+          rank: entry.championshipRank,
+          points: entry.points,
+          tierTitle: reward.title,
+          rewardLabel: reward.rewardLabel || `Rang #${entry.championshipRank}`,
+          championName: seasonChampion.team.name,
+        };
+      }
+    } else {
+      // Si un bot est #1 de la saison : il débloque un skin. S'il est en repêchage (#13-16) : 1 pack standard gratuit.
+      if (entry.championshipRank === 1) {
+        openSkinPack(gameState, team.id);
+        equipRarestSkin(gameState, team.id);
+      } else if (entry.championshipRank >= 13) {
+        if (!gameState.cardCollections[team.id]) gameState.cardCollections[team.id] = {};
+        addCardsToBotCollection(gameState.cardCollections[team.id], openBotPack('standard', team.tag));
+        team.roster = selectOptimalBotRoster(gameState.cardCollections[team.id], team.tag);
+      }
+    }
+  });
+
+  // Réinitialiser le classement annuel pour la nouvelle saison
+  gameState.seasonScores = {};
+  gameState.participants.forEach((p) => {
+    gameState.seasonScores[p.id] = { points: 0, titles: 0 };
+  });
+
+  return seasonRecord;
 }

@@ -77,3 +77,41 @@ test('finalizeMatch updates Swiss standings through the shared result path', () 
   assert.equal(state.swissTeams[1].wins, 1);
   assert.equal(state.roundComplete, true);
 });
+
+test('finalizeMatch awards Giant Slayer bounty when an outsider defeats a Pot 1 team', () => {
+  resetGameState();
+  const boss = { id: 'bot-boss', name: 'Boss Team', roster: [], isBot: true };
+  const challenger = { id: 'human-underdog', name: 'Challenger', roster: [], isBot: false };
+  const others = Array.from({ length: 14 }, (_, i) => ({
+    id: `bot-fill-${i}`,
+    name: `Bot ${i}`,
+    roster: [],
+    isBot: true,
+  }));
+
+  state.participants = [boss, ...others, challenger];
+  state.recentPlacements = {
+    'bot-boss': ['TOP1', 'TOP1'],
+    'human-underdog': ['N/A', 'N/A'],
+  };
+  others.forEach((b, idx) => {
+    state.recentPlacements[b.id] = [idx < 6 ? 'TOP4' : 'TOP8'];
+  });
+  state.economy = { 'human-underdog': 100 };
+  state.tournamentPhase = 'bracket';
+
+  const match = createMatch({
+    teamA: boss,
+    teamB: challenger,
+    scoreA: 1,
+    scoreB: GAMES_TO_WIN,
+  });
+  state.bracket = [[match]];
+
+  finalizeMatch(match, io);
+
+  assert.equal(match.winner.id, 'human-underdog');
+  assert.equal(match.giantSlayerReward?.amount, 75, 'Defeating #1 Power Ranking grants +75 gold');
+  assert.equal(state.economy['human-underdog'], 175);
+  assert.equal(state.allTimeScores['human-underdog'].giantSlayers, 1);
+});

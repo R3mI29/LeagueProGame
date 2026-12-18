@@ -2,12 +2,12 @@ import { state as defaultState } from '../state/gameState.js';
 import { ORDERED_ROLES } from '../../src/constants/roles.js';
 import { PACK_TYPES, openPack, openStarterPack, getCardById } from '../services/cardService.js';
 import { compareCardsForPack } from '../config/constants.js';
-import { DUPLICATE_SALVAGE, TRADE_UP_TIERS } from '../../src/constants/packConfig.js';
+import { TRADE_UP_TIERS } from '../../src/constants/packConfig.js';
 import { SPONSOR_CONTRACTS, getOrRefreshSponsorOfferings, openSkinPack } from '../../src/constants/sponsorContracts.js';
 import { CARD_POOL, getCardTeamTags } from '../../src/constants/cardPlayers.js';
 import { isBotCheck } from '../services/playerService.js';
 import { startCardTournament } from '../services/tournamentService.js';
-import { getTeamCollectionCards, calculateTeamDifficulty, COLLECTION_INSERT_COSTS, getTeamMilestones, COLLECTION_GLOBAL_MILESTONES, getMilestoneProgress } from '../../src/constants/collectionConfig.js';
+import { getTeamCollectionCards, calculateTeamDifficulty } from '../../src/constants/collectionConfig.js';
 
 function checkSponsorAlbumContract(state, id) {
   if (!state.activeContracts?.[id]) return;
@@ -148,7 +148,6 @@ export function registerCardHandlers(io, socket, {
     const id = socket.id;
     if (state.pendingPackResults && state.pendingPackResults[id]) {
       if (!state.cardCollections[id]) state.cardCollections[id] = {};
-      let totalDuplicateSalvage = 0;
 
       state.pendingPackResults[id].forEach(item => {
         const cardId = item.id;
@@ -179,15 +178,8 @@ export function registerCardHandlers(io, socket, {
 
       checkSponsorAlbumContract(state, id);
 
-      if (totalDuplicateSalvage > 0) {
-        if (!state.economy[id]) state.economy[id] = 0;
-        state.economy[id] += totalDuplicateSalvage;
-        if (!state.lastDuplicateSalvage) state.lastDuplicateSalvage = {};
-        state.lastDuplicateSalvage[id] = totalDuplicateSalvage;
-      } else {
-        if (state.lastDuplicateSalvage && state.lastDuplicateSalvage[id]) {
-          delete state.lastDuplicateSalvage[id];
-        }
+      if (state.lastDuplicateSalvage && state.lastDuplicateSalvage[id]) {
+        delete state.lastDuplicateSalvage[id];
       }
 
       delete state.pendingPackResults[id];
@@ -320,19 +312,6 @@ export function registerCardHandlers(io, socket, {
     socket.emit('collection-milestone-error', { message: 'Les missions de collection ont été retirées.' });
   });
 
-  const autoEnterSecretCards = (userId) => {
-    const collection = state.cardCollections?.[userId] || {};
-    if (!state.collectionAlbum) state.collectionAlbum = {};
-    if (!state.collectionAlbum[userId]) state.collectionAlbum[userId] = {};
-
-    Object.keys(collection).forEach(cardId => {
-      const contract = collection[cardId];
-      if (contract !== undefined && contract !== 0) {
-        state.collectionAlbum[userId][cardId] = true;
-      }
-    });
-  };
-
   socket.on('enter-card-collection', (cardId) => {
     const id = socket.id;
     if (!cardId) return;
@@ -441,7 +420,6 @@ export function registerCardHandlers(io, socket, {
     if (!tier) return;
 
     const collection = state.cardCollections?.[id] || {};
-    const lineup = state.activeLineups?.[id] || {};
 
     // Interdiction d'échanger si des cartes sont en train d'être mises :
     // L'utilisateur doit obligatoirement avoir cliqué sur "Ajouter à la jauge" avant.

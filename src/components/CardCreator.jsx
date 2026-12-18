@@ -56,7 +56,6 @@ export default function CardCreator({ state, onNavigateToCards } = {}) {
   });
 
   const [isManualId, setIsManualId] = useState(false);
-  const [poolVersion, setPoolVersion] = useState(0);
 
   // Dossier et nom du fichier de destination de l'image
   const [imageFolder, setImageFolder] = useState('cardsImg/custom');
@@ -75,19 +74,19 @@ export default function CardCreator({ state, onNavigateToCards } = {}) {
   const [dragOver, setDragOver] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState(null);
-  const [justSavedId, setJustSavedId] = useState(null);
+  const [cardsPool, setCardsPool] = useState(() => [...CARD_POOL]);
 
   // Nettoyage de l'ancien cache localStorage obsolète
   useEffect(() => {
     try {
       localStorage.removeItem('custom_cards');
-    } catch (_) {}
+    } catch {}
   }, []);
 
   useEffect(() => {
     const onSaved = (newCard) => {
       registerCardInPool(newCard);
-      setPoolVersion(v => v + 1);
+      setCardsPool([...CARD_POOL]);
       setLocalCreatedCards(prev => {
         const idx = prev.findIndex(c => c.id === newCard.id);
         if (idx !== -1) {
@@ -101,7 +100,7 @@ export default function CardCreator({ state, onNavigateToCards } = {}) {
 
     const onDeleted = (delId) => {
       unregisterCardFromPool(delId);
-      setPoolVersion(v => v + 1);
+      setCardsPool([...CARD_POOL]);
       setLocalCreatedCards(prev => prev.filter(c => c.id !== delId));
     };
 
@@ -159,8 +158,8 @@ export default function CardCreator({ state, onNavigateToCards } = {}) {
   const conflictingCard = useMemo(() => {
     if (!cleanId) return null;
     if (isIdCreatedThisGame) return null; // Permet de mettre à jour la carte qu'on vient de créer dans cette partie
-    return CARD_POOL.find(c => c.id?.toLowerCase() === cleanId) || null;
-  }, [cleanId, isIdCreatedThisGame, poolVersion, CARD_POOL.length]);
+    return cardsPool.find(c => c.id?.toLowerCase() === cleanId) || null;
+  }, [cleanId, isIdCreatedThisGame, cardsPool]);
 
   const handleSave = () => {
     if (!form.baseName.trim()) {
@@ -200,7 +199,7 @@ export default function CardCreator({ state, onNavigateToCards } = {}) {
       setIsSaving(false);
       if (response?.ok && response?.card) {
         registerCardInPool(response.card);
-        setJustSavedId(response.card.id);
+        setCardsPool([...CARD_POOL]);
         setSaveStatus({
           type: 'success',
           message: `Carte "${response.card.baseName}" (ID: ${response.card.id}) enregistrée définitivement dans le code source !`,
@@ -219,8 +218,6 @@ export default function CardCreator({ state, onNavigateToCards } = {}) {
           }
           return [response.card, ...prev];
         });
-
-        setTimeout(() => setJustSavedId(null), 4000);
       } else {
         setSaveStatus({
           type: 'error',

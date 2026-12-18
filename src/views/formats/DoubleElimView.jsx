@@ -1,7 +1,7 @@
 import React from 'react';
 import { socket } from '../../api/socket';
 
-export default function DoubleElimView({ state, event }) {
+export default function DoubleElimView({ state }) {
   const { bracket = [], currentRound = 0, roundComplete, readyPlayers } = state;
   const myId = socket.id;
 

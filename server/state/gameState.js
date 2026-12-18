@@ -1,50 +1,7 @@
+import { createInitialClientState } from '../../src/constants/initialState.js';
+
 export function createInitialGameState(overrides = {}) {
-  return {
-    phase: 'lobby',
-    participants: [],
-    bracket: [],
-    groups: null,
-    swissTeams: null,
-    tournamentPhase: null,
-    readyPlayers: [],
-    resetPlayers: [],
-    champion: null,
-    currentRound: 0,
-    roundComplete: false,
-    roundReady: [],
-    cardCollections: {},
-    activeLineups: {},
-    economy: {},
-    lockedCards: {},
-    cardStats: {},
-    globalSecrets: {},
-    pendingPacks: {},
-    pendingPackResults: {},
-    lastOpenedPack: {},
-    starterPackClaimed: {},
-    teamSkins: {},
-    collectionRewardsClaimed: {},
-    collectionMilestonesClaimed: {},
-    collectionAlbum: {},
-    tradeUpBank: {},
-    sponsorOfferings: {},
-    bonusPacks: {},
-    activeContracts: {},
-    completedContracts: {},
-    customCards: [],
-    createdCardsThisGame: [],
-    lastZeusBonuses: {},
-    seasonRound: 0,
-    continueSeasonVotes: [],
-    year: 1,
-    eventIndex: 0,
-    history: [],
-    seasonScores: null,
-    recentPlacements: {},
-    endOfYearRecap: null,
-    awaitingResumeDecision: false,
-    ...overrides,
-  };
+  return createInitialClientState(overrides);
 }
 
 export const state = createInitialGameState();
@@ -112,6 +69,28 @@ export function resetGameState({ participants = [] } = {}) {
   return state;
 }
 
+export function returnToLobbyState() {
+  const connectedHumans = (state.participants || [])
+    .filter(p => !p.id.startsWith('bot-') && !p.isPermanentBot && !p.isDisconnected && !p.isBot)
+    .map(p => ({
+      id: p.id,
+      name: p.name,
+      tag: p.tag,
+      logo: p.logo || '',
+      roster: [],
+      isHost: Boolean(p.isHost),
+      isBot: false,
+      isDisconnected: false,
+      hasCustomTeam: Boolean(p.hasCustomTeam),
+    }));
+
+  if (connectedHumans.length > 0 && !connectedHumans.some(p => p.isHost)) {
+    connectedHumans[0].isHost = true;
+  }
+
+  return resetGameState({ participants: connectedHumans });
+}
+
 export function restoreGameState(snapshot) {
   if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
     throw new Error('Invalid game state snapshot');
@@ -149,6 +128,8 @@ export function prepareNewGame(participants = state.participants) {
     state.collectionMilestonesClaimed[id] = {};
     state.collectionAlbum[id] = {};
     state.bonusPacks[id] = {};
+    state.allTimeScores[id] = { points: 0, titles: 0, seasonTitles: 0, giantSlayers: 0 };
+    state.dynastyMilestonesClaimed[id] = {};
   });
 
   return state;

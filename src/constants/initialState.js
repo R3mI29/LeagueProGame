@@ -3,7 +3,7 @@
 // Importé par useDraftSocket (client) ET par gameState.js (serveur)
 // → toute nouvelle clé d'état n'est à ajouter qu'ici.
 
-export function createInitialClientState() {
+export function createInitialClientState(overrides = {}) {
   return {
     phase: 'lobby',
     participants: [],
@@ -28,14 +28,33 @@ export function createInitialClientState() {
     lastOpenedPack: {},
     starterPackClaimed: {},
     teamSkins: {},
+    collectionRewardsClaimed: {},
+    collectionMilestonesClaimed: {},
+    collectionAlbum: {},
+    tradeUpBank: {},
+    sponsorOfferings: {},
+    bonusPacks: {},
+    activeContracts: {},
+    completedContracts: {},
+    customCards: [],
+    createdCardsThisGame: [],
+    lastZeusBonuses: {},
     seasonRound: 0,
     continueSeasonVotes: [],
     year: 1,
     eventIndex: 0,
     history: [],
     seasonScores: null,
+    allTimeScores: {},
+    seasonHistory: [],
+    dynastyMilestonesClaimed: {},
+    lastRankingRewards: {},
     recentPlacements: {},
     endOfYearRecap: null,
     awaitingResumeDecision: false,
+    activeSaveId: null,
+    activeSaveLabel: null,
+    lastSavedAt: null,
+    ...overrides,
   };
 }

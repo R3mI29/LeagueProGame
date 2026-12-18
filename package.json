@@ -10,7 +10,7 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --test server/state/gameState.test.js server/services/matchService.test.js server/services/playerSessionService.test.js server/services/gamePersistenceService.test.js server/services/tournamentService.test.js server/handlers/socketHandlers.test.js server/services/wantedCardEvents.test.js"
+    "test": "node --test server/state/gameState.test.js server/services/matchService.test.js server/services/playerSessionService.test.js server/services/gamePersistenceService.test.js server/services/tournamentService.test.js server/handlers/socketHandlers.test.js server/services/wantedCardEvents.test.js server/services/botAffinity.test.js"
   },
   "dependencies": {
     "cors": "^2.8.6",
@@ -18,8 +18,7 @@
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "socket.io": "^4.8.3",
-    "socket.io-client": "^4.8.3",
-    "tailwind": "^4.0.0"
+    "socket.io-client": "^4.8.3"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",
